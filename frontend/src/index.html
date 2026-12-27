@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisOps — Azure & AKS Troubleshooting Copilot</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 1.5rem; }
+    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: #1f2937;
+      color: var(--muted);
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.15); color: var(--ok); }
+    .badge.err { background: rgba(239, 68, 68, 0.15); color: var(--err); }
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .incident-item {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .incident-item:hover, .incident-item.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .incident-title { font-size: 0.9rem; font-weight: 600; }
+    .incident-meta { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      resize: vertical;
+    }
+    button {
+      margin-top: 12px;
+      background: var(--accent);
+      color: #0b1120;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    pre {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      white-space: pre-wrap;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+    .steps { margin: 10px 0 14px; padding-left: 18px; color: var(--muted); font-size: 0.88rem; }
+    .placeholder { color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>AegisOps</h1>
+        <p>AI-Assisted Azure, AKS &amp; Terraform Troubleshooting Copilot (Demo Mode)</p>
+      </div>
+      <span id="statusBadge" class="badge">Checking API...</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Sample Incidents</h2>
+        <div id="incidentList"><p class="placeholder">Loading incidents...</p></div>
+      </div>
+
+      <div class="card">
+        <h2>Diagnose Error Log</h2>
+        <textarea id="errorLog" placeholder="Select a sample incident on the left or paste an Azure/AKS/Terraform error log..."></textarea>
+        <button id="diagnoseBtn">Run Diagnosis</button>
+
+        <div id="resultArea" style="margin-top: 20px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+    let selectedIncidentId = null;
+
+    async function checkHealth() {
+      const badge = document.getElementById("statusBadge");
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        if (!res.ok) throw new Error("Unhealthy");
+        const data = await res.json();
+        badge.textContent = `API Online • ${data.mode.toUpperCase()} MODE`;
+        badge.className = "badge ok";
+      } catch {
+        badge.textContent = "API Offline (Start FastAPI on :8000)";
+        badge.className = "badge err";
+      }
+    }
+
+    async function loadIncidents() {
+      const list = document.getElementById("incidentList");
+      try {
+        const res = await fetch(`${API_BASE}/incidents`);
+        const data = await res.json();
+        list.innerHTML = "";
+        data.incidents.forEach((inc) => {
+          const div = document.createElement("div");
+          div.className = "incident-item";
+          div.innerHTML = `
+            <div class="incident-title">${inc.id}: ${inc.title}</div>
+            <div class="incident-meta">${inc.service} • Severity: ${inc.severity}</div>
+          `;
+          div.onclick = () => {
+            document.querySelectorAll(".incident-item").forEach(el => el.classList.remove("active"));
+            div.classList.add("active");
+            selectedIncidentId = inc.id;
+            document.getElementById("errorLog").value = inc.sample_log;
+          };
+          list.appendChild(div);
+        });
+      } catch {
+        list.innerHTML = `<p class="placeholder">Could not load incidents from ${API_BASE}.</p>`;
+      }
+    }
+
+    document.getElementById("diagnoseBtn").onclick = async () => {
+      const btn = document.getElementById("diagnoseBtn");
+      const errorLog = document.getElementById("errorLog").value.trim();
+      const resultArea = document.getElementById("resultArea");
+      if (!errorLog) return;
+
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+      try {
+        const res = await fetch(`${API_BASE}/diagnose`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            incident_id: selectedIncidentId,
+            error_log: errorLog,
+            mode: "demo"
+          })
+        });
+        const data = await res.json();
+        resultArea.innerHTML = `
+          <h2>Diagnosis Result (${data.id})</h2>
+          <p class="placeholder"><strong>Matched:</strong> ${data.incident_id} — ${data.title} (${data.service})</p>
+          <ul class="steps">${data.steps.map(s => `<li>${s}</li>`).join("")}</ul>
+          <pre>${data.diagnosis.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>
+        `;
+      } catch {
+        resultArea.innerHTML = `<p class="badge err">Failed to reach /diagnose. Make sure the FastAPI server is running.</p>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Diagnosis";
+      }
+    };
+
+    checkHealth();
+    loadIncidents();
+  </script>
+</body>
+</html>
