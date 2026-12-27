@@ -66,6 +66,14 @@ INCIDENTS = [
         "runbook": "terraform-state-lock.md",
         "sample_log": "Error: Error acquiring the state lock | Lock Info: ID: 9c4b2e1f-a821-4d30-9f12",
     },
+    {
+        "id": "INC-106",
+        "title": "Private AKS API server / VNet DNS timeout on port 443",
+        "service": "AKS / Private DNS / VNet",
+        "severity": "High",
+        "runbook": "aks-private-dns-timeout.md",
+        "sample_log": "dial tcp 10.1.0.94:443: i/o timeout - privatelink.azmk8s.io DNS lookup failed",
+    },
 ]
 
 HISTORY: List[dict] = []
@@ -90,6 +98,8 @@ def match_incident(error_log: str, incident_id: Optional[str]) -> dict:
             if inc["id"] == incident_id:
                 return inc
     text = error_log.lower()
+    if "privatelink" in text or "private dns" in text or "443" in text or "dns" in text:
+        return INCIDENTS[5]
     if "imagepull" in text or "unauthorized" in text or "acr" in text:
         return INCIDENTS[0]
     if "crashloop" in text or "oomkilled" in text or "137" in text:
@@ -113,8 +123,18 @@ def health_check():
 
 
 @app.get("/incidents")
-def get_incidents():
-    return {"incidents": INCIDENTS}
+def get_incidents(q: Optional[str] = None):
+    if not q:
+        return {"incidents": INCIDENTS}
+    query = q.lower().strip()
+    filtered = [
+        inc for inc in INCIDENTS
+        if query in inc["id"].lower()
+        or query in inc["title"].lower()
+        or query in inc["service"].lower()
+        or query in inc["sample_log"].lower()
+    ]
+    return {"incidents": filtered}
 
 
 @app.get("/history")
