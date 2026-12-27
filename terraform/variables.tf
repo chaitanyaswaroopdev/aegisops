@@ -13,11 +13,11 @@ variable "location" {
 variable "backend_image" {
   description = "Public Docker Hub image for the AegisOps FastAPI backend"
   type        = string
-  default     = "yourdockerhub/aegisops-backend:latest"
+  default     = "ghcr.io/chaitanyaswaroopdev/aegisops-backend:latest"
 }
 
 variable "frontend_image" {
   description = "Public Docker Hub image for the AegisOps frontend"
   type        = string
-  default     = "yourdockerhub/aegisops-frontend:latest"
+  default     = "ghcr.io/chaitanyaswaroopdev/aegisops-frontend:latest"
 }
