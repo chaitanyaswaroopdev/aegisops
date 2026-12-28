@@ -54,6 +54,18 @@
       padding: 18px;
     }
     .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .search-input {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
     .incident-item {
       padding: 10px 12px;
       border: 1px solid var(--border);
@@ -120,6 +132,12 @@
     <div class="grid">
       <div class="card">
         <h2>Sample Incidents</h2>
+        <input
+          id="searchInput"
+          class="search-input"
+          type="text"
+          placeholder="Search incidents (e.g., dns, keyvault, 403)..."
+        />
         <div id="incidentList"><p class="placeholder">Loading incidents...</p></div>
       </div>
 
@@ -151,15 +169,24 @@
       }
     }
 
-    async function loadIncidents() {
+    async function loadIncidents(query = "") {
       const list = document.getElementById("incidentList");
       try {
-        const res = await fetch(`${API_BASE}/incidents`);
+        const url = query
+          ? `${API_BASE}/incidents?q=${encodeURIComponent(query)}`
+          : `${API_BASE}/incidents`;
+        const res = await fetch(url);
         const data = await res.json();
         list.innerHTML = "";
+
+        if (!data.incidents.length) {
+          list.innerHTML = `<p class="placeholder">No matching incidents found.</p>`;
+          return;
+        }
+
         data.incidents.forEach((inc) => {
           const div = document.createElement("div");
-          div.className = "incident-item";
+          div.className = "incident-item" + (inc.id === selectedIncidentId ? " active" : "");
           div.innerHTML = `
             <div class="incident-title">${inc.id}: ${inc.title}</div>
             <div class="incident-meta">${inc.service} • Severity: ${inc.severity}</div>
@@ -176,6 +203,19 @@
         list.innerHTML = `<p class="placeholder">Could not load incidents from ${API_BASE}.</p>`;
       }
     }
+
+    let searchTimer = null;
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        loadIncidents(e.target.value.trim());
+      }, 200);
+    });
+
+    document.getElementById("errorLog").addEventListener("input", () => {
+      selectedIncidentId = null;
+      document.querySelectorAll(".incident-item").forEach(el => el.classList.remove("active"));
+    });
 
     document.getElementById("diagnoseBtn").onclick = async () => {
       const btn = document.getElementById("diagnoseBtn");
